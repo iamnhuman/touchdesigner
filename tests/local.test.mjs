@@ -25,13 +25,27 @@ test('all offline packets and motion data match the HTTP originals', () => {
 
 // Exercise the disk entry points without a browser. Stub the media decoder
 // and GL API, but run the actual loading, decompression and drawing code.
-for (const path of ['../index.html','../dist/index.html']) {
+for (const path of ['../index.html','../dist/index.html','https://iamnhuman.github.io/touchdesigner/', 'inline']) {
   test(path + ' reaches both draw calls using local resources only', async () => {
-    const entry = new URL(path, import.meta.url);
-    const html = text(entry);
+    const inline = path === 'inline';
+    const entry = new URL(inline ? '../index.html' : path, import.meta.url);
+    const requests = new Set();
+    function mirror(address) {
+      const url = new URL(address, entry);
+      if (entry.protocol === 'file:') {
+        assert.equal(url.protocol,'file:');
+        return url;
+      }
+      assert.ok(url.href.startsWith(entry.href), 'Outside the Pages path: ' + url.href);
+      const resource = url.pathname.slice(entry.pathname.length) || 'index.html';
+      requests.add(resource);
+      return new URL('../' + resource,import.meta.url);
+    }
+    const html = text(mirror(entry));
     const [, boot, bundle] = html.match(/<script defer src="([^"]+)" data-local="([^"]+)"/);
-    assert.ok(read(new URL(html.match(/rel="stylesheet" href="([^"]+)"/)[1], entry)).length);
+    assert.ok(read(mirror(html.match(/rel="stylesheet" href="([^"]+)"/)[1])).length);
     const draws = [], shaders = [], media = [], elements = new Map(), uniforms = {};
+    const particlePasses = [];
     const actions = new Map();
     const noop = () => {};
     const gl = new Proxy({
@@ -44,6 +58,7 @@ for (const path of ['../index.html','../dist/index.html']) {
       getProgramParameter: () => true,
       shaderSource: (_,source) => shaders.push(source),
       drawArrays: (_,first,count) => draws.push(count),
+      drawArraysInstanced: (_,first,count,instances) => particlePasses.push([count,instances]),
     }, {get:(target,k) => target[k] ?? noop});
     function node(id) {
       const attrs = new Map();
@@ -59,16 +74,19 @@ for (const path of ['../index.html','../dist/index.html']) {
     const document = {
       addEventListener:noop, body:node(), querySelector:node, createElement:node,
       getElementById(id) {
+        if (inline && id.startsWith('data-')) {
+          const name = id.slice(5);
+          return {textContent:read('../public/' + name, 'base64'),remove:noop};
+        }
         if (!elements.has(id)) elements.set(id,node(id));
         return elements.get(id);
       },
       head:{append(script) {
         const url = new URL(script.src,entry);
-        assert.equal(url.protocol,'file:');
         script.src = url.href;
         const before = document.currentScript;
         document.currentScript = script;
-        runInContext(text(url),ctx);
+        runInContext(text(mirror(url)),ctx);
         script.onload?.();
         document.currentScript = before;
       }}
@@ -78,7 +96,12 @@ for (const path of ['../index.html','../dist/index.html']) {
       Response, DecompressionStream, Uint8Array, atob, console, performance, setTimeout, clearTimeout,
       requestAnimationFrame:fn=>setImmediate(()=>fn(performance.now())),
     });
-    document.head.append({src:boot,dataset:{local:bundle}});
+    if (inline) {
+      document.currentScript = {src:''};
+      runInContext(text('../offline/app.js'),ctx);
+    } else {
+      document.head.append({src:boot,dataset:{local:bundle}});
+    }
     for(let i=0; i<100 && !media.length; i++) await new Promise(resolve=>setTimeout(resolve,10));
     const status = document.getElementById('error');
     assert.ok(status.hidden,status.textContent);
@@ -86,15 +109,24 @@ for (const path of ['../index.html','../dist/index.html']) {
     assert.deepEqual(draws.slice(0,3),[57600,46282,3]);
     assert.equal(shaders.length,4);
     for (const source of shaders) assert.match(source,/^#version 300 es/);
-    assert.ok(read(media[0]).equals(read('../public/reference.mp4')));
+    const videoBytes = inline ? Buffer.from(await resolveObjectURL(media[0]).arrayBuffer()) : read(mirror(media[0]));
+    assert.ok(videoBytes.equals(read('../public/reference.mp4')));
+    if (inline) URL.revokeObjectURL(media[0]);
+    if (entry.protocol === 'https:') {
+      for (const asset of ['offline/app.js','offline/cloud/2.bin.gz.js','offline/flow.bin.js','public/reference.mp4']) {
+        assert.ok(requests.has(asset),asset);
+      }
+    }
     assert.equal(uniforms.uReactive,1);
     assert.equal(uniforms.uScale,1);
+    assert.deepEqual(particlePasses,[]);
     assert.doesNotMatch(html,/<(?:audio|video)[^>]*\bloop\b/);
     actions.get('hd-click')();
     actions.get('zoom-click')();
     actions.get('live-click')();
     await new Promise(resolve=>setImmediate(resolve));
     assert.equal(uniforms.uScale,2);
+    assert.deepEqual(particlePasses.slice(0,2),[[57600,8],[46282,5]]);
     assert.equal(uniforms.uZoom,1.5);
     assert.equal(uniforms.uReactive,0);
     assert.equal(document.getElementById('cloud').width,1440);

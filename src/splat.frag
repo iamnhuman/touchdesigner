@@ -15,7 +15,14 @@ void main() {
     vec2 d = (vec2(pixel.x, 1280.-pixel.y) - centre) / max(1.,uZoom);
     float weight;
     if (profile < 0) {
-        vec2 hat = max(vec2(0.), 1. - abs(d)*.25);
+        vec2 p = abs(d)*.25;
+        vec2 hat = max(vec2(0.), 1. - p);
+        if (uScale > 1.5) {
+            // A continuously differentiable quadratic footprint softens the
+            // boundaries between adjacent cells without blurring fine grains.
+            vec2 tail = max(vec2(0.),1.5-p);
+            hat = mix(.75-p*p,.5*tail*tail,step(vec2(.5),p));
+        }
         weight = hat.x*hat.y;
     } else {
         vec2 v = vec2(dot(d,axis),dot(d,vec2(-axis.y,axis.x))) * inverseWidth;

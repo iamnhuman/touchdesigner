@@ -29,6 +29,8 @@ function setup(t, width = 720, supports = () => true) {
       Recorder.active = this;
       this.state = 'recording';
     }
+    pause() { this.state = 'paused'; }
+    resume() { this.state = 'recording'; }
     add(chunk) {
       this.ondataavailable?.({data:new Blob([chunk],{type:this.mimeType})});
     }
@@ -72,6 +74,16 @@ test('HD uses a high bitrate and falls back to WebM', async t => {
   assert.ok(Recorder.active.options.videoBitsPerSecond >= 40_000_000);
   const blob = await session.finish();
   assert.match(blob.type,/^video\/webm/);
+});
+
+test('waiting for a remote packet holds the recorder until the media resumes', async t => {
+  const {canvas,sound,Recorder} = setup(t);
+  const session = startRecording(canvas,sound);
+  session.suspend(true);
+  assert.equal(Recorder.active.state,'paused');
+  session.suspend(false);
+  assert.equal(Recorder.active.state,'recording');
+  await session.cancel();
 });
 
 test('cancellation discards partial data and preserves the music track', async t => {

@@ -1,5 +1,6 @@
 .DS_Store
 dist/
+/standalone/
 node_modules/
 /public/cloud/
 /public/flow.bin

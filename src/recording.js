@@ -66,7 +66,11 @@ export function startRecording(canvas, sound) {
     cancelled = true;
     return finish();
   }
-  return { finish, cancel, result };
+  function suspend(wait) {
+    if (wait && recorder.state === 'recording') recorder.pause();
+    else if (!wait && recorder.state === 'paused') recorder.resume();
+  }
+  return { finish, cancel, result, suspend };
 }
 
 export function saveRecording(blob, hd) {

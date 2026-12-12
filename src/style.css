@@ -126,6 +126,15 @@ button:disabled { cursor: default; }
 }
 #note:empty { opacity: 0; }
 #error { position: absolute; left: 4%; top: 8%; width: 42%; color: var(--ash); }
+#loading {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--controls-bottom) + 83px);
+  transform: translateX(-50%);
+  width: 92px;
+  height: 3px;
+  accent-color: var(--ember);
+}
 @media (max-height: 500px) {
   .controls { transform: translateX(-50%) scale(.84); transform-origin: bottom; bottom: 4px; }
   #note { bottom: 68px; }

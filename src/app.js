@@ -1,4 +1,4 @@
-import { FieldStream, FPS, COUNT, PERIOD, TRACK_LENGTH, frameAt, timeForFrame, trackFrame, limit } from './data.js';
+import { FieldStream, FPS, COUNT, PACK, PERIOD, TRACK_LENGTH, frameAt, timeForFrame, trackFrame, limit } from './data.js';
 import { createRenderer } from './renderer.js';
 import { Motion } from './motion.js';
 import { Soundtrack } from './sound.js';
@@ -22,6 +22,7 @@ const duration = () => Number.isFinite(audio.duration) && audio.duration > 0 ? a
 let render, playing = false, failed = false, want = 0, shown = -1;
 let lastTick = 0, lastSync = 0, generation = 0, lastVideoCallback = 0;
 let dirty = true, raf = 0, hd = false, recording = null;
+let buffering = false;
 const controls = bindControls({
   play, seek, solo, toggleHD, download, redraw: refresh,
   recording: () => !!recording,
@@ -41,6 +42,7 @@ const controls = bindControls({
 function stop(error) {
   if (failed) return;
   failed = true;
+  element('loading').hidden = true;
   recording?.cancel();
   play(false);
   controls.error(error);
@@ -61,16 +63,26 @@ function toggleHD() {
 }
 
 function play(enabled) {
-  const token = ++generation;
+  ++generation;
   playing = enabled && !failed;
   controls.play(playing);
   if (!playing) {
+    buffering = false;
+    if (shown >= 0) element('loading').hidden = true;
     video.pause();
     track.pause();
     refresh();
     return;
   }
   if (audio.ended || want === COUNT-1) seek(0);
+  resumeMedia();
+}
+
+function resumeMedia() {
+  const token = generation;
+  buffering = false;
+  element('loading').hidden = true;
+  recording?.suspend(false);
   lastTick = performance.now();
   // The MP3 is always played once at its native rate. The guide is retimed
   // to cover all 1802 frames during the same audio interval.
@@ -79,6 +91,18 @@ function play(enabled) {
     if (token === generation) stop(error);
   });
   schedule();
+}
+
+// If a packet is late, hold all three clocks. Without this, on a slow
+// connection every request can be overtaken by the next prefetch window.
+function waitForPackets() {
+  if (buffering) return;
+  buffering = true;
+  ++generation;
+  recording?.suspend(true);
+  video.pause();
+  track.pause();
+  element('loading').hidden = false;
 }
 
 function seek(id) {
@@ -143,7 +167,7 @@ function schedule() {
 }
 function tick(now) {
   raf = 0;
-  if (failed) return;
+  if (failed || buffering) return;
   const dt = Math.max(0, (now-lastTick)*.001);
   lastTick = now;
   if (playing) {
@@ -160,6 +184,7 @@ function tick(now) {
       element('elapsed').textContent = '0:' + String(Math.floor(audio.currentTime)).padStart(2,'0') + ' / 0:44';
     }
   }
+  if (playing && !fields.get(want)) return waitForPackets();
   if (dirty || playing && controls.reactive) paint(dt);
   if (playing) schedule();
 }
@@ -191,6 +216,7 @@ function paint(dt) {
     right?.drawImage(video, 0, 0, 720, 1280);
     controls.position(want);
     if (shown < 0) {
+      element('loading').hidden = true;
       controls.ready();
       hdButton.disabled = downloadButton.disabled = false;
     }
@@ -211,7 +237,7 @@ function paint(dt) {
 function videoFrame(now, meta) {
   if (failed) return;
   video.requestVideoFrameCallback(videoFrame);
-  if (video.seeking || audio.ended) return;
+  if (buffering || video.seeking || audio.ended) return;
   lastVideoCallback = now;
   target(limit(Math.round(meta.mediaTime * FPS), 0, COUNT-1));
   schedule();
@@ -259,7 +285,12 @@ async function startRenderer() {
   refresh();
 }
 fields.onerror = stop;
-fields.ondata = () => { if (shown !== want || orbit[0] || orbit[1]) refresh(); };
+fields.ondata = () => {
+  if (buffering && playing && fields.get(want) && fields.get(Math.min(want+PACK, COUNT-1))) {
+    resumeMedia();
+  }
+  if (shown !== want || orbit[0] || orbit[1]) refresh();
+};
 fields.prefetch(0);
 fields.loadFlow().catch(stop);
 startRenderer().catch(stop);

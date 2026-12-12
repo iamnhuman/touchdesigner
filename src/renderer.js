@@ -27,7 +27,7 @@ export async function createRenderer(canvas) {
   }
   const [splat, screen] = await Promise.all([program(gl, 'splat'), program(gl, 'screen')]);
   const uniforms = {};
-  for (const name of ['Layer', 'Flow', 'Displacement', 'Orbit', 'Reactive', 'Time', 'Sound', 'Phase', 'Scale', 'Zoom', 'Pan']) {
+  for (const name of ['Layer', 'Flow', 'Displacement', 'Density', 'Orbit', 'Reactive', 'Time', 'Sound', 'Phase', 'Scale', 'Zoom', 'Pan']) {
     uniforms[name] = gl.getUniformLocation(splat, 'u' + name);
   }
   function texture(unit, format, width, height) {
@@ -48,8 +48,10 @@ export async function createRenderer(canvas) {
   gl.useProgram(splat);
   gl.uniform1i(uniforms.Flow, 0);
   gl.uniform1i(uniforms.Displacement, 1);
+  gl.uniform1i(uniforms.Density, 3);
   texture(0, gl.RG8, 90, 160);
   texture(1, gl.RGBA16F, NX, NY);
+  texture(3, gl.RGB8, 180, 320);
   const fbo = gl.createFramebuffer();
   let accum, scale;
   function resize(next) {
@@ -92,9 +94,14 @@ export async function createRenderer(canvas) {
   }
   const layers = [layer(0), layer(1)];
   const still = new Uint8Array(FLOW_BYTES).fill(128);
-  let previous, hadFlow;
+  let previous, hadFlow, densityFrame;
   function render(frame, flow, { orbit, time, delta, sound, phase, zoom, pan }) {
     const changed = previous !== frame;
+    if (scale === 2 && densityFrame !== frame) {
+      gl.activeTexture(gl.TEXTURE3);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 180, 320, gl.RGB, gl.UNSIGNED_BYTE, frame.light);
+      densityFrame = frame;
+    }
     if (changed || hadFlow !== !!flow) {
       gl.activeTexture(gl.TEXTURE0);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 90, 160, gl.RG, gl.UNSIGNED_BYTE, flow ?? still);
@@ -125,6 +132,16 @@ export async function createRenderer(canvas) {
       }
       gl.uniform1i(uniforms.Layer, i);
       gl.drawArrays(gl.POINTS, 0, i ? frame.grains.length : frame.light.length / 3);
+    }
+    if (scale === 2) {
+      // Sample a volume inside each cell, then split each bright crest along
+      // its tangent. These points exist in scene coordinates before zoom.
+      gl.bindVertexArray(layers[0].vao);
+      gl.uniform1i(uniforms.Layer, 2);
+      gl.drawArraysInstanced(gl.POINTS, 0, frame.light.length / 3, 8);
+      gl.bindVertexArray(layers[1].vao);
+      gl.uniform1i(uniforms.Layer, 3);
+      gl.drawArraysInstanced(gl.POINTS, 0, frame.grains.length, 5);
     }
     previous = frame;
     gl.disable(gl.BLEND);
