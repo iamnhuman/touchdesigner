@@ -1,0 +1,20 @@
+{
+  "name": "darkstar-cloud",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prestart": "node scripts/prepare.mjs",
+    "start": "node server.mjs",
+    "predev": "node scripts/prepare.mjs",
+    "dev": "node server.mjs",
+    "pretest": "node scripts/build.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "build": "node scripts/build.mjs",
+    "prepreview": "node scripts/build.mjs",
+    "preview": "node server.mjs dist",
+    "precompare": "node scripts/prepare.mjs",
+    "compare": "bash scripts/compare.sh",
+    "fit": "bash scripts/build-flow.sh && bash scripts/build-cloud.sh"
+  },
+  "engines": { "node": ">=22" }
+}

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090909">
+  <title>Darkstar</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='18' fill='%23090909'/%3E%3Ccircle cx='20' cy='20' r='9' fill='%23ff441c'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./src/style.css">
+  <script defer src="./src/launch.js" data-local="./offline/app.js"></script>
+</head>
+<body>
+  <main aria-label="Сравнение Darkstar">
+    <canvas id="spill" width="144" height="128" aria-hidden="true"></canvas>
+    <div class="panes">
+      <section class="pane" aria-label="Реконструкция WebGL">
+        <canvas id="cloud" width="720" height="1280" aria-label="Облако частиц. Потяни для поворота."></canvas>
+      </section>
+      <section class="pane" aria-label="Исходный ролик">
+        <canvas id="reference" width="720" height="1280" aria-label="Референс incrprl.dsgn"></canvas>
+      </section>
+    </div>
+    <video id="clock" preload="auto" playsinline muted aria-hidden="true" tabindex="-1"></video>
+    <audio id="track" preload="auto"></audio>
+    <div class="controls" role="group" aria-label="Воспроизведение">
+      <button id="zoom" aria-label="Масштаб левой сцены" title="Масштаб левой сцены · + / − / 0">1×</button>
+      <button id="sound" aria-label="Выключить звук" title="Звук · M">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 10h3l5-4v12l-5-4H4z"/>
+          <path class="waves" d="M15.4 9a4.7 4.7 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>
+          <path class="slash" d="m16 10 4 4m-4 0 4-4"/>
+        </svg>
+      </button>
+      <div class="dial">
+        <svg id="seek" viewBox="0 0 64 64" role="slider" tabindex="0" aria-label="Позиция видео" aria-valuemin="0" aria-valuemax="44.201" aria-valuenow="0">
+          <circle class="rail" cx="32" cy="32" r="27"/>
+          <circle id="progress" cx="32" cy="32" r="27" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1" transform="rotate(-90 32 32)"/>
+        </svg>
+        <button id="play" aria-label="Воспроизвести" title="Воспроизведение · Пробел" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path class="start" d="M7 4.8q0-1.2 1.1-.6L20 11.3q1 .7 0 1.4L8.1 19.8Q7 20.4 7 19.2Z"/>
+            <path class="pause" d="M6.8 5h3.4v14H6.8zm7 0h3.4v14h-3.4z"/>
+          </svg>
+        </button>
+      </div>
+      <button id="live" aria-pressed="true" aria-label="Реакция частиц на Darkstar" title="Реакция на Darkstar · A">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 11v2m4.5-5v8M12 4v16m4.5-11v6M21 10.5v3"/>
+        </svg>
+      </button>
+      <button id="hd" aria-pressed="false" aria-label="HD · 1440 × 2560" title="HD · 1440 × 2560 · H" disabled>HD</button>
+    </div>
+    <button id="download" aria-label="Скачать видео левой сцены со звуком" title="Скачать видео левой сцены со звуком" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path class="save" d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>
+        <rect class="finish" x="6" y="6" width="12" height="12" rx="2"/>
+      </svg>
+      <span id="elapsed"></span>
+    </button>
+    <output id="note" aria-live="polite"></output>
+    <p id="error" role="alert" hidden></p>
+  </main>
+</body>
+</html>
