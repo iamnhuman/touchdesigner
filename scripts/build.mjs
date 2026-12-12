@@ -15,7 +15,7 @@ for (let i = 0; i < Math.ceil(COUNT/PACK); ++i) {
 }
 await mkdir(dist, { recursive:true });
 const html = await readFile(join(root,'index.html'),'utf8');
-await writeFile(join(dist,'index.html'), html.replace('./dist/offline/', './offline/'));
+await writeFile(join(dist,'index.html'), html);
 await cp(join(root,'src'), join(dist,'src'), { recursive:true });
 await buildOffline(root, dist);
 // Skip unchanged large files and use copy-on-write when available.

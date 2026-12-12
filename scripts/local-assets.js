@@ -1,6 +1,6 @@
 // Included by scripts/build.mjs only in the local, classic-script build.
 // Each request owns its callback, including across rapid seeks.
-const localRoot = new URL('.', document.currentScript.src);
+const localRoot = document.currentScript.src ? new URL('.', document.currentScript.src) : null;
 
 function decodeBase64(text) {
   if (Uint8Array.fromBase64) return Uint8Array.fromBase64(text);
@@ -15,14 +15,25 @@ function mediaUrl(name) {
     // Web Audio cannot analyse an element from another opaque file origin.
     return URL.createObjectURL(new Blob([decodeBase64(localTrack)], {type:'audio/mpeg'}));
   }
-  return new URL(localMediaDirectory + name, localRoot).href;
+  if (localRoot) return new URL(localMediaDirectory + name, localRoot).href;
+  const part = document.getElementById('data-' + name);
+  const url = URL.createObjectURL(new Blob([decodeBase64(part.textContent)], {type:'video/mp4'}));
+  part.remove();
+  return url;
 }
 
 function loadShader(name) {
   return localShaders[name];
 }
 
-function readBinary(path, signal) {
+async function readBinary(path, signal) {
+  const name = path.slice('/assets/'.length);
+  if (!localRoot) {
+    if (signal?.aborted) throw signal.reason;
+    const part = document.getElementById('data-' + name);
+    if (!part) throw Error('Нет блока данных ' + name);
+    return decodeBase64(part.textContent).buffer;
+  }
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason);
     const script = document.createElement('script');
@@ -34,7 +45,7 @@ function readBinary(path, signal) {
       if (error) reject(error);
       else resolve(bytes);
     }
-    script.src = new URL(path.slice('/assets/'.length) + '.js', localRoot).href;
+    script.src = new URL(name + '.js', localRoot).href;
     script.receive = encoded => {
       try {
         finish(null, decodeBase64(encoded).buffer);
